@@ -18,6 +18,7 @@ project(mdfs_fuse
 
 set(SOURCE_FILES
     src/fuse_main.c
+    src/mdfs.c
 )
 
 pkg_check_modules(FUSE3 REQUIRED fuse3)

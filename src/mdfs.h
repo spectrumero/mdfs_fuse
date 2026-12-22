@@ -1,0 +1,83 @@
+#ifndef MDFS_H
+#define MDFS_H
+//
+// FUSE driver for SJ Research MDFS disk images
+//
+// Core functions for getting information from an MDFS image.
+// Based on the read_sjfs code from github.com/arg08/read_sjfs
+//
+
+typedef struct
+{
+	uint8_t hrs;
+	uint8_t mins;
+} EcoTime;
+
+typedef struct
+{
+	uint8_t day;		// 3 high bits of year plus 5 bits day
+	uint8_t mth_yr;		// lo 4 bits are mth-1, hi 4 bits are year-1981
+} EcoDate;
+
+typedef struct
+{
+	uint8_t acc_no;
+	uint8_t name[10];
+	uint8_t next_ent;
+	union
+	{
+		struct
+		{
+			uint8_t load_addr[4];
+			uint8_t exec_addr[4];
+		} file;
+		struct
+		{
+			uint8_t defaccess;
+			uint8_t cycle_no;
+			uint8_t parent_block[2];
+			uint8_t parent_offset;
+			uint8_t noof_ents;
+			uint8_t unused1;
+			uint8_t unused2;
+		} dir;
+	} u;
+	uint8_t len[3];
+	uint8_t access;
+#define	ACCESS_MULT		0x80
+#define	ACCESS_PRIV		0x40
+#define	ACCESS_DIR		0x20
+#define	ACCESS_LOCKED	0x10
+#define	ACCESS_OWNER_W	0x08
+#define	ACCESS_OWNER_R	0x04
+#define	ACCESS_PUB_W	0x02
+#define	ACCESS_PUB_R	0x01
+	EcoDate	creation;
+	EcoDate	modified;
+	EcoTime mod_time;
+	uint8_t aux_acc;
+	uint8_t flags;				// bit0 set if indirect blocks
+								// bits 1-3 account bits 8-10
+								// bits 4-6 aux acc bits 8-10
+								// bit 7 ??
+	uint8_t blocks[16][2];		// 16-bit block numbers of blocks holding
+								// object data, or indirect blocks if flags(0)
+} DirEnt;
+
+// Function protos.
+// Directories and stat
+bool            is_dir(const DirEnt *ent);
+const DirEnt *  mdfs_stat(const char *path);
+const DirEnt *  mdfs_readdir(const DirEnt *dir, unsigned ent_no);
+
+// Utility functions
+void            set_drive_base(const uint8_t *ptr);
+uint32_t        get24(const uint8_t *ptr);
+uint32_t        get16(const uint8_t *ptr);
+void            convert_acorn_filename(const uint8_t *acorn_name, char *buf);
+
+// Get the data for the nth block of an object.
+const uint8_t *get_data(const DirEnt *obj, unsigned blk_offset);
+
+#endif
+

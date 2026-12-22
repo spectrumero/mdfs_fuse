@@ -42,22 +42,27 @@
 
 #include <sys/mman.h>
 
+#include "mdfs.h"
+
 static int mmap_image(const char *path);
 
-static int mdfs_getattr(const char *path, struct stat *st, struct fuse_file_info *fi);
-static int mdfs_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
+static int fuse_getattr(const char *path, struct stat *st, struct fuse_file_info *fi);
+static int fuse_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
                         off_t offset, struct fuse_file_info *fi,
                         enum fuse_readdir_flags flags);
-static int mdfs_open(const char *path, struct fuse_file_info *fi);
-static int mdfs_read(const char *path, char *buf, size_t size, off_t offset,
+static int fuse_open(const char *path, struct fuse_file_info *fi);
+static int fuse_read(const char *path, char *buf, size_t size, off_t offset,
                      struct fuse_file_info *fi);
+static int fuse_write(const char *path, const char *buf, size_t size, off_t offset,
+                      struct fuse_file_info *fi);
 
 
-static const struct fuse_operations mdfs_ops = {
-    .getattr = mdfs_getattr,
-    .readdir = mdfs_readdir,
-    .open    = mdfs_open,
-    .read    = mdfs_read
+static const struct fuse_operations fuse_ops = {
+    .getattr = fuse_getattr,
+    .readdir = fuse_readdir,
+    .open    = fuse_open,
+    .read    = fuse_read,
+    .write   = fuse_write
 };
 
 static const uint8_t *mdfs_image = NULL;
@@ -85,7 +90,10 @@ main(int argc, char **argv)
 
     int rc = mmap_image(devfile);
     if(rc >= 0) {
-        rc = fuse_main(argc, argv, &mdfs_ops, NULL);
+        // TODO: this works for a floppy image, but a hard drive in partitions
+        // will need the pointer set to the right bit of the partition.
+        set_drive_base(mdfs_image);
+        rc = fuse_main(argc, argv, &fuse_ops, NULL);
     }
 
     return rc;
@@ -120,9 +128,6 @@ mmap_image(const char *path)
 // =========================================================
 // MDFS FUSE top level functions
 
-static const char *const hello_path = "/hello.txt";
-static const char *const hello_data = "Hello from FUSE!\n";
-
 /*
  * All callbacks follow the same convention: return 0 (or a byte count) on
  * success, or a NEGATIVE errno value on failure. Paths are relative to the
@@ -130,7 +135,7 @@ static const char *const hello_data = "Hello from FUSE!\n";
  */
 
 /* stat(): describe a file or directory. Called constantly by the kernel. */
-static int mdfs_getattr(const char *path, struct stat *st,
+static int fuse_getattr(const char *path, struct stat *st,
                          struct fuse_file_info *fi)
 {
     (void)fi;
@@ -140,21 +145,33 @@ static int mdfs_getattr(const char *path, struct stat *st,
     st->st_gid = getgid();
 
     if (strcmp(path, "/") == 0) {
-        st->st_mode = S_IFDIR | 0755;
+        st->st_mode = S_IFDIR | 0555;
         st->st_nlink = 2;
         return 0;
     }
-    if (strcmp(path, hello_path) == 0) {
-        st->st_mode = S_IFREG | 0444;
-        st->st_nlink = 1;
-        st->st_size = (off_t)strlen(hello_data);
-        return 0;
+
+    const DirEnt *ent = mdfs_stat(path);
+    if(ent) {
+        if(is_dir(ent)) {
+            st->st_mode = S_IFDIR | 0555;
+
+            // TODO: real count
+            st->st_nlink = 2;
+        }
+        else {
+            st->st_mode = S_IFREG | 0444;
+            st->st_nlink = 1;
+        }
+        st->st_size = get24(ent->len); 
+        
+       return 0; 
     }
+
     return -ENOENT;
 }
 
 /* List a directory: call filler() once per entry, using bare names. */
-static int mdfs_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
+static int fuse_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
                          off_t offset, struct fuse_file_info *fi,
                          enum fuse_readdir_flags flags)
 {
@@ -162,43 +179,87 @@ static int mdfs_readdir(const char *path, void *buf, fuse_fill_dir_t filler,
     (void)fi;
     (void)flags;
 
-    if (strcmp(path, "/") != 0)
-        return -ENOENT;
+    // Unixified filename buffer
+    char namebuf[11];
 
+    const DirEnt *dir = mdfs_stat(path);
+    if(! (dir->access & ACCESS_DIR) )
+        return -ENOTDIR;
+
+    // add "." and ".." entries
     filler(buf, ".", NULL, 0, 0);
     filler(buf, "..", NULL, 0, 0);
-    filler(buf, hello_path + 1, NULL, 0, 0); /* +1 skips the leading '/' */
+
+    for(unsigned i = 1; i < 256; i++) {
+        const DirEnt *ent = mdfs_readdir(dir, i);
+        if(!ent) continue;
+
+        convert_acorn_filename(ent->name, namebuf);
+        filler(buf, namebuf, NULL, 0, 0);
+    }
+
     return 0;
 }
 
 /* open(): check the file exists and the requested access is allowed. */
-static int mdfs_open(const char *path, struct fuse_file_info *fi)
+static int fuse_open(const char *path, struct fuse_file_info *fi)
 {
-    if (strcmp(path, hello_path) != 0)
-        return -ENOENT;
+    // TODO: currently, we only do read only so return EROFS (read only
+    // filesystem) when a write is attempted
     if ((fi->flags & O_ACCMODE) != O_RDONLY)
-        return -EACCES;
+        return -EROFS;
+
+    const DirEnt *ent = mdfs_stat(path);
+    if(ent == NULL) 
+        return -ENOENT;
+
     return 0;
 }
 
 /* read(): copy up to `size` bytes, starting at `offset`, into `buf`.
  * Returns the number of bytes copied; 0 means end of file. */
-static int mdfs_read(const char *path, char *buf, size_t size, off_t offset,
+static int fuse_read(const char *path, char *buf, size_t size, off_t offset,
                       struct fuse_file_info *fi)
 {
     (void)fi;
 
-    if (strcmp(path, hello_path) != 0)
+    const DirEnt *ent = mdfs_stat(path);
+    if(ent == NULL) 
         return -ENOENT;
-
-    size_t len = strlen(hello_data);
-    if (offset < 0)
+    if(offset < 0)
         return -EINVAL;
+
+    size_t len = (size_t)get24(ent->len);
+
     if ((size_t)offset >= len)
         return 0;
+
     if (size > len - (size_t)offset)
         size = len - (size_t)offset;
 
-    memcpy(buf, hello_data + offset, size);
+    // Get the 1024-byte block for this offset.
+    unsigned blk_offset = offset >> 10;
+    unsigned within_blk = offset & 0x3FF;
+    int remaining = size;
+
+    while(remaining > 0) {
+        unsigned blk_remain = 1024 - within_blk;
+        unsigned copy_size = remaining > blk_remain ? blk_remain : remaining;
+
+        const uint8_t *block = get_data(ent, blk_offset);
+        memcpy(buf, block + within_blk, copy_size);
+
+        within_blk = 0;
+        remaining -= copy_size;
+        blk_offset++;
+        buf += 1024;
+    }
     return (int)size;
 }
+
+static int fuse_write(const char *path, const char *buf, size_t size, off_t offset,
+                      struct fuse_file_info *fi)
+{
+    return -EROFS;
+}
+
