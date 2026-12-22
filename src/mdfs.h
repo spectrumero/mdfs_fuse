@@ -7,6 +7,8 @@
 // Based on the read_sjfs code from github.com/arg08/read_sjfs
 //
 #include <sys/types.h>
+#include <stdbool.h>
+#include <stdint.h>
 
 // Defines for permissions that are used by Raspberry Pi econet software
 #define FS_PERM_H       0x80    // Hidden - I think this is different to MDFS private
