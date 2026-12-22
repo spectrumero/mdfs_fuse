@@ -6,6 +6,7 @@
 // Core functions for getting information from an MDFS image.
 // Based on the read_sjfs code from github.com/arg08/read_sjfs
 //
+#include <sys/types.h>
 
 typedef struct
 {
@@ -75,6 +76,7 @@ void            set_drive_base(const uint8_t *ptr);
 uint32_t        get24(const uint8_t *ptr);
 uint32_t        get16(const uint8_t *ptr);
 void            convert_acorn_filename(const uint8_t *acorn_name, char *buf);
+time_t          unix_date(const EcoDate *dp, const EcoTime *tp);
 
 // Get the data for the nth block of an object.
 const uint8_t *get_data(const DirEnt *obj, unsigned blk_offset);

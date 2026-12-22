@@ -202,3 +202,27 @@ mdfs_readdir(const DirEnt *dir, unsigned ent_no)
     obj = ((const DirEnt *)get_data(dir, ent_no / 16)) + (ent_no % 16);
     return obj;
 }
+
+// Convert Econet date/time format to unix seconds-since-1970 format.
+// Time part is optional - if tp NULL, zero assumed
+time_t
+unix_date(const EcoDate *dp, const EcoTime *tp)
+{
+    struct tm tm;
+    memset(&tm, 0, sizeof(tm));
+    // Note tm_year is 1900-based, eco year is 1981-based
+    tm.tm_year = (((dp->day & 0xe0) >> 1) | (dp->mth_yr >> 4)) + 81;
+    tm.tm_mon  = (dp->mth_yr & 0x0f) - 1; // tm_mon is 0 for january
+    tm.tm_mday = dp->day & 0x1f;
+    if (tp) {
+        tm.tm_hour = tp->hrs;
+        tm.tm_min  = tp->mins;
+    } else {
+        tm.tm_hour = 0;
+        tm.tm_min  = 0;
+    }
+    tm.tm_sec = 0;
+    // printf("tm yr %u mon %u day %u ecoday %02x mthyr %02x time  %s", tm.tm_year, tm.tm_mon, tm.tm_mday, dp->day, dp->mth_yr,
+    // asctime(&tm));
+    return mktime(&tm);
+}

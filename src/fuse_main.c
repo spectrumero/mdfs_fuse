@@ -155,6 +155,13 @@ fuse_getattr(const char *path, struct stat *st, struct fuse_file_info *fi)
         }
         st->st_size = get24(ent->len);
 
+        // Set create/modify times
+        // make last access and last modification the same (MDFS has only
+        // modify time and create date)
+        st->st_atim.tv_sec = unix_date(&ent->modified, &ent->mod_time);
+        st->st_mtim.tv_sec = st->st_atim.tv_sec;
+        st->st_ctim.tv_sec = unix_date(&ent->creation, NULL);
+
         return 0;
     }
 
