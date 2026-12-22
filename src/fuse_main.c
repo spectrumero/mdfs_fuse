@@ -266,7 +266,8 @@ fuse_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t offset, 
     (void)flags;
 
     // Unixified filename buffer
-    char namebuf[11];
+    char namebuf[12];
+    namebuf[11] = 0;
 
     const DirEnt *dir = mdfs_stat(path);
     if (!(dir->access & ACCESS_DIR)) return -ENOTDIR;
