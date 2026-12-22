@@ -6,99 +6,98 @@
 // by Andrew Gordon.
 //
 
-#include <stdio.h>
-#include <fcntl.h>
-#include <stdint.h>
-#include <stdbool.h>
-#include <string.h>
 #include <errno.h>
-#include <unistd.h>
+#include <fcntl.h>
+#include <limits.h> // For PATH_MAX
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
-#include <limits.h>		// For PATH_MAX
+#include <string.h>
 #include <sys/stat.h>
-#include <time.h>
 #include <sys/time.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "mdfs.h"
 
-typedef struct
-{
-	uint8_t bitmap[32];			// Bitmap of used entries
-	struct
-	{
-		uint8_t ents_in_chain;	        // Number of entries in this chain
-		uint8_t ent_no;			// of first entry in chain
-	} chain[15];		                // Chain 0 is < 'A', chain 14 is >'Z'
-						// Chains 1..13 are for pairs of letters AB,CD etc.
-	uint8_t unused[2];
+typedef struct {
+    uint8_t bitmap[32]; // Bitmap of used entries
+    struct {
+        uint8_t ents_in_chain; // Number of entries in this chain
+        uint8_t ent_no;        // of first entry in chain
+    } chain[15];               // Chain 0 is < 'A', chain 14 is >'Z'
+                               // Chains 1..13 are for pairs of letters AB,CD etc.
+    uint8_t unused[2];
 } DirEnt0;
 
-static uint8_t zeros[1024];		// Dummy for sparse files
+static uint8_t zeros[1024]; // Dummy for sparse files
 
-static const uint8_t *drive_base;	// Base of current (max 64M) logical drive
-					// within the mmaped disc image
+static const uint8_t *drive_base; // Base of current (max 64M) logical drive
+                                  // within the mmaped disc image
 
-//static char base_name[PATH_MAX];	// Base of all outputs - '' if not copying
-//static char dir_path[PATH_MAX];		// Path of directory being scanned
-					// (Acorn style, so dot separators etc).
+// static char base_name[PATH_MAX];	// Base of all outputs - '' if not copying
+// static char dir_path[PATH_MAX];		// Path of directory being scanned
+//  (Acorn style, so dot separators etc).
 
 // Functions for unpacking little-endian integers
 /*
 static uint32_t get32(const uint8_t *ptr)
 {
-	return ptr[0] | (ptr[1]<<8) | (ptr[2]<<16) | (ptr[3]<<24);
+    return ptr[0] | (ptr[1]<<8) | (ptr[2]<<16) | (ptr[3]<<24);
 }
 */
-uint32_t get24(const uint8_t *ptr)
+uint32_t
+get24(const uint8_t *ptr)
 {
-	return ptr[0] | (ptr[1]<<8) | (ptr[2]<<16);
+    return ptr[0] | (ptr[1] << 8) | (ptr[2] << 16);
 }
-uint32_t get16(const uint8_t *ptr)
+uint32_t
+get16(const uint8_t *ptr)
 {
-	return ptr[0] | (ptr[1]<<8);
+    return ptr[0] | (ptr[1] << 8);
 }
 
 // Copy a string, 10chars terminated \r if less than 10
 // into a buffer at least 11 long and terminate it \0
-static const char *get_str10(const uint8_t *src, char *dest)
+static const char *
+get_str10(const uint8_t *src, char *dest)
 {
-	unsigned count = 0;
-	const char *retval = dest;
-	while ((count < 10) && (*src != 13) && (*src != 0))
-	{
-		*dest++ = (char)*src++;
-		count++;
-	}
-	*dest = 0;
-	return retval;
+    unsigned    count  = 0;
+    const char *retval = dest;
+    while ((count < 10) && (*src != 13) && (*src != 0)) {
+        *dest++ = (char)*src++;
+        count++;
+    }
+    *dest = 0;
+    return retval;
 }
 
 // Get the data for the n-th block of an object.
 // Returns pointer to the data, or to dummy zeros if sparse.
-const uint8_t *get_data(const DirEnt *obj, unsigned blk_offset)
+const uint8_t *
+get_data(const DirEnt *obj, unsigned blk_offset)
 {
-	unsigned blockno;
-	if (obj->flags & 1)
-	{
-		// Indirect block list (512 numbers per indirect block)
-		if (blk_offset >= 8191) blockno = 0;	// Shouldn't happen?
-		else blockno = get16(obj->blocks[blk_offset / 512]);
-		// Can legitimately be zero here if indirect block not allocated
-		if (blockno)
-		{
-			const uint8_t *ptr = drive_base + blockno * 1024;
-			// Now get the actual block number out of the indirect block
-			blockno = get16(ptr + (blk_offset % 512) * 2);
-		}
-	}
-	else if (blk_offset < 16)
-	{
-		blockno = get16(obj->blocks[blk_offset]);
-	}
-	else blockno = 0;		// beyond 16K but not indirect
+    unsigned blockno;
+    if (obj->flags & 1) {
+        // Indirect block list (512 numbers per indirect block)
+        if (blk_offset >= 8191) blockno = 0; // Shouldn't happen?
+        else
+            blockno = get16(obj->blocks[blk_offset / 512]);
+        // Can legitimately be zero here if indirect block not allocated
+        if (blockno) {
+            const uint8_t *ptr = drive_base + blockno * 1024;
+            // Now get the actual block number out of the indirect block
+            blockno            = get16(ptr + (blk_offset % 512) * 2);
+        }
+    } else if (blk_offset < 16) {
+        blockno = get16(obj->blocks[blk_offset]);
+    } else
+        blockno = 0; // beyond 16K but not indirect
 
-	if (blockno == 0) return zeros;
-	else return drive_base + blockno * 1024;
+    if (blockno == 0) return zeros;
+    else
+        return drive_base + blockno * 1024;
 }
 
 //=====================================================================
@@ -108,7 +107,8 @@ const uint8_t *get_data(const DirEnt *obj, unsigned blk_offset)
 // mmap'd file. For hard disc images this should be the start of the
 // partition.
 void
-set_drive_base(const uint8_t *ptr) {
+set_drive_base(const uint8_t *ptr)
+{
     drive_base = ptr;
 }
 
@@ -119,37 +119,34 @@ set_drive_base(const uint8_t *ptr) {
 static const DirEnt *
 dir_lookup(const DirEnt *dir, const char *name)
 {
-        const DirEnt0 *de0 = (const DirEnt0 *)get_data(dir, 0);
-        char strbuf[11];
-        unsigned ent_no;
+    const DirEnt0 *de0 = (const DirEnt0 *)get_data(dir, 0);
+    char           strbuf[11];
+    unsigned       ent_no;
 
-        for (ent_no = 1; ent_no < 256; ent_no++)
-        {
-                const DirEnt *obj;
-                if ((de0->bitmap[ent_no / 8] & (1 << (ent_no % 8))) == 0)
-                        continue;
-                obj = ((const DirEnt *)get_data(dir, ent_no / 16)) + (ent_no % 16);
-                if (!strcasecmp(get_str10(obj->name, strbuf), name))
-                        return obj;
-        }
-        return NULL;
+    for (ent_no = 1; ent_no < 256; ent_no++) {
+        const DirEnt *obj;
+        if ((de0->bitmap[ent_no / 8] & (1 << (ent_no % 8))) == 0) continue;
+        obj = ((const DirEnt *)get_data(dir, ent_no / 16)) + (ent_no % 16);
+        if (!strcasecmp(get_str10(obj->name, strbuf), name)) return obj;
+    }
+    return NULL;
 }
 
-bool 
+bool
 is_dir(const DirEnt *ent)
 {
-        // Same test as scan_dir()
-        return (ent->access & (ACCESS_DIR | ACCESS_PUB_R | ACCESS_PUB_W))
-                == ACCESS_DIR;
+    // Same test as scan_dir()
+    return (ent->access & (ACCESS_DIR | ACCESS_PUB_R | ACCESS_PUB_W)) == ACCESS_DIR;
 }
 
 void
 convert_acorn_filename(const uint8_t *acorn_name, char *buf)
 {
     // assumption: acorn_name always 11 bytes long
-    for(int i = 0; i < 11; i++) {
-        if(acorn_name[i] > 31) buf[i] = acorn_name[i];
-        else                   buf[i] = 0;
+    for (int i = 0; i < 11; i++) {
+        if (acorn_name[i] > 31) buf[i] = acorn_name[i];
+        else
+            buf[i] = 0;
     }
 }
 
@@ -159,38 +156,32 @@ convert_acorn_filename(const uint8_t *acorn_name, char *buf)
 const DirEnt *
 mdfs_stat(const char *path)
 {
-        const DirEnt *ent = (const DirEnt *)drive_base;         // '$'
+    const DirEnt *ent = (const DirEnt *)drive_base; // '$'
 
-        // absolute paths only, Unix style
-        if (!strcmp(path, "/")) 
-        {
-            return ent;
-        }
-        else if (*path == '/')
-        {
-            path++;
-        }
-        else {
-            return NULL;
-        }
-
-        while (*path)
-        {
-                char name[11];
-                size_t len = strcspn(path, "/");
-
-                if (len == 0 || len > 10) return NULL;
-                if (ent != (const DirEnt *)drive_base && !is_dir(ent))
-                        return NULL;            // Path goes through a file
-
-                memcpy(name, path, len);
-                name[len] = '\0';
-                if ((ent = dir_lookup(ent, name)) == NULL) return NULL;
-
-                path += len;
-                if (*path == '/') path++;
-        }
+    // absolute paths only, Unix style
+    if (!strcmp(path, "/")) {
         return ent;
+    } else if (*path == '/') {
+        path++;
+    } else {
+        return NULL;
+    }
+
+    while (*path) {
+        char   name[11];
+        size_t len = strcspn(path, "/");
+
+        if (len == 0 || len > 10) return NULL;
+        if (ent != (const DirEnt *)drive_base && !is_dir(ent)) return NULL; // Path goes through a file
+
+        memcpy(name, path, len);
+        name[len] = '\0';
+        if ((ent = dir_lookup(ent, name)) == NULL) return NULL;
+
+        path += len;
+        if (*path == '/') path++;
+    }
+    return ent;
 }
 
 // Read a directory. This is based on read_sjfs's scan_dir function
@@ -199,17 +190,15 @@ mdfs_stat(const char *path)
 const DirEnt *
 mdfs_readdir(const DirEnt *dir, unsigned ent_no)
 {
-    const DirEnt *obj;
+    const DirEnt  *obj;
     const DirEnt0 *de0;
-    de0 = (const DirEnt0*)get_data(dir, 0);
-    
-    if ((de0->bitmap[ent_no / 8] & (1 << (ent_no %8))) == 0)
-    {
+    de0 = (const DirEnt0 *)get_data(dir, 0);
+
+    if ((de0->bitmap[ent_no / 8] & (1 << (ent_no % 8))) == 0) {
         return NULL;
     }
 
     // Directory entries 64 bytes each so 16 of them per block
-    obj = ((const DirEnt*)get_data(dir, ent_no / 16)) + (ent_no %16);
+    obj = ((const DirEnt *)get_data(dir, ent_no / 16)) + (ent_no % 16);
     return obj;
 }
-
