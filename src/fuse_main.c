@@ -46,6 +46,7 @@
 
 static int mmap_image(const char *path);
 
+// standard filesystem operations
 static int fuse_getattr(const char *path, struct stat *st, struct fuse_file_info *fi);
 static int fuse_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off_t offset, struct fuse_file_info *fi,
                         enum fuse_readdir_flags flags);
@@ -53,8 +54,29 @@ static int fuse_open(const char *path, struct fuse_file_info *fi);
 static int fuse_read(const char *path, char *buf, size_t size, off_t offset, struct fuse_file_info *fi);
 static int fuse_write(const char *path, const char *buf, size_t size, off_t offset, struct fuse_file_info *fi);
 
-static const struct fuse_operations fuse_ops = {
-    .getattr = fuse_getattr, .readdir = fuse_readdir, .open = fuse_open, .read = fuse_read, .write = fuse_write};
+// Extended attributes
+static int fuse_listxattr(const char *path, char *list, size_t size);
+static int fuse_getxattr(const char *path, const char *name, char *value, size_t size);
+
+// Supported extended attributes:
+// These are as used by the econet pibridge server:
+//  user.econet_birth
+//  user.econet_exec
+//  user.econet_homeof
+//  user.econet_load
+//  user.econet_owner
+//  user.econet_perm
+static char xattr_list[] =
+    "user.econet_birth\0user.econet_exec\0user.econet_homeof\0user.econet_load\0user.econet_owner\0user.econet_perm\0"
+    "user.mdfs_perm\0user.mdfs_accno";
+
+static const struct fuse_operations fuse_ops = {.getattr   = fuse_getattr,
+                                                .readdir   = fuse_readdir,
+                                                .open      = fuse_open,
+                                                .read      = fuse_read,
+                                                .write     = fuse_write,
+                                                .listxattr = fuse_listxattr,
+                                                .getxattr  = fuse_getxattr};
 
 static const uint8_t *mdfs_image = NULL;
 
@@ -166,6 +188,72 @@ fuse_getattr(const char *path, struct stat *st, struct fuse_file_info *fi)
     }
 
     return -ENOENT;
+}
+
+/* Extended attributes: list extended attributes
+   Fuse will ask for size=0 to get the length required */
+static int
+fuse_listxattr(const char *path, char *list, size_t size)
+{
+    const DirEnt *ent = mdfs_stat(path);
+    if (!ent) return -ENOENT;
+
+    size_t attrsz = sizeof(xattr_list);
+    if (size == 0) return attrsz;
+    else if (size < attrsz)
+        return -ERANGE;
+
+    memcpy(list, xattr_list, attrsz);
+    return attrsz;
+}
+
+/* This could be more elegant */
+static int
+fuse_getxattr(const char *path, const char *name, char *value, size_t size)
+{
+    char          attrbuf[20];
+    const DirEnt *ent = mdfs_stat(path);
+    if (!ent) return -ENOENT;
+
+    if (!strcmp(name, "user.econet_birth")) {
+        sprintf(attrbuf, "%02X%02X000000", ent->creation.day, ent->creation.mth_yr);
+    } else if (!strcmp(name, "user.econet_exec")) {
+        if (is_dir(ent)) {
+            strcpy(attrbuf, "00000000");
+        } else {
+            sprintf(attrbuf, "%08X", get32(ent->u.file.exec_addr));
+        }
+    } else if (!strcmp(name, "user.econet_homeof")) {
+        // TODO: allow owner to be mapped
+        strcpy(attrbuf, "0000");
+    } else if (!strcmp(name, "user.econet_load")) {
+        if (is_dir(ent)) {
+            strcpy(attrbuf, "00000000");
+        } else {
+            sprintf(attrbuf, "%08X", get32(ent->u.file.load_addr));
+        }
+    } else if (!strcmp(name, "user.econet_owner")) {
+        // TODO: allow owner to be mapped
+        strcpy(attrbuf, "0000");
+
+    } else if (!strcmp(name, "user.econet_perm")) {
+        sprintf(attrbuf, "%02X", get_permissions(ent));
+    } else if (!strcmp(name, "user.mdfs_perm")) {
+        sprintf(attrbuf, "%02X", ent->access);
+    } else if (!strcmp(name, "user.mdfs_accno")) {
+        sprintf(attrbuf, "%02X", ent->acc_no);
+    } else {
+        return -ENODATA;
+    }
+
+    int attrsz = strlen(attrbuf);
+    if (size == 0) return attrsz;
+    else if (size < attrsz)
+        return -ERANGE;
+
+    memcpy(value, attrbuf, attrsz);
+
+    return attrsz;
 }
 
 /* List a directory: call filler() once per entry, using bare names. */

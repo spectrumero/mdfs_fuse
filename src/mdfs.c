@@ -41,12 +41,11 @@ static const uint8_t *drive_base; // Base of current (max 64M) logical drive
 //  (Acorn style, so dot separators etc).
 
 // Functions for unpacking little-endian integers
-/*
-static uint32_t get32(const uint8_t *ptr)
+uint32_t
+get32(const uint8_t *ptr)
 {
-    return ptr[0] | (ptr[1]<<8) | (ptr[2]<<16) | (ptr[3]<<24);
+    return ptr[0] | (ptr[1] << 8) | (ptr[2] << 16) | (ptr[3] << 24);
 }
-*/
 uint32_t
 get24(const uint8_t *ptr)
 {
@@ -225,4 +224,19 @@ unix_date(const EcoDate *dp, const EcoTime *tp)
     // printf("tm yr %u mon %u day %u ecoday %02x mthyr %02x time  %s", tm.tm_year, tm.tm_mon, tm.tm_mday, dp->day, dp->mth_yr,
     // asctime(&tm));
     return mktime(&tm);
+}
+
+// Convert MDFS access bits to RPi access bits
+uint8_t
+get_permissions(const DirEnt *ent)
+{
+    uint8_t pi_perm = 0;
+
+    if (ent->access & ACCESS_LOCKED) pi_perm |= FS_PERM_L;
+    if (ent->access & ACCESS_OWNER_W) pi_perm |= FS_PERM_OWN_W;
+    if (ent->access & ACCESS_OWNER_R) pi_perm |= FS_PERM_OWN_R;
+    if (ent->access & ACCESS_PUB_W) pi_perm |= FS_PERM_OTH_W;
+    if (ent->access & ACCESS_PUB_R) pi_perm |= FS_PERM_OTH_R;
+
+    return pi_perm;
 }

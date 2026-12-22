@@ -8,6 +8,17 @@
 //
 #include <sys/types.h>
 
+// Defines for permissions that are used by Raspberry Pi econet software
+#define FS_PERM_H       0x80    // Hidden - I think this is different to MDFS private
+#define FS_PERM_OTH_W   0x20    // Write by tohers
+#define FS_PERM_OTH_R   0x10    // Read by others
+#define FS_PERM_EXEC    0x08    // Execute only
+#define FS_PERM_L       0x04    // Locked
+#define FS_PERM_OWN_W   0x02    // Write by owner
+#define FS_PERM_OWN_R   0x01    // Read by owner
+
+// Structs
+
 typedef struct
 {
 	uint8_t hrs;
@@ -73,10 +84,12 @@ const DirEnt *  mdfs_readdir(const DirEnt *dir, unsigned ent_no);
 
 // Utility functions
 void            set_drive_base(const uint8_t *ptr);
+uint32_t        get32(const uint8_t *ptr);
 uint32_t        get24(const uint8_t *ptr);
 uint32_t        get16(const uint8_t *ptr);
 void            convert_acorn_filename(const uint8_t *acorn_name, char *buf);
 time_t          unix_date(const EcoDate *dp, const EcoTime *tp);
+uint8_t         get_permissions(const DirEnt *ent);
 
 // Get the data for the nth block of an object.
 const uint8_t *get_data(const DirEnt *obj, unsigned blk_offset);
