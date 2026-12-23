@@ -234,6 +234,24 @@ mdfs_readdir(const DirEnt *dir, unsigned ent_no)
     return obj;
 }
 
+// Get special files/directories %PASSWORDS and %PRINTQ.
+#define PASSWD_OFFSET   0x80
+#define PRINTQ_OFFSET   0x1C0
+const DirEnt *
+mdfs_get_special(const char *name)
+{
+    int offset;
+    if(!strcasecmp(name, "%passwords"))
+        offset = PASSWD_OFFSET;
+    else if(!strcasecmp(name, "%printq"))
+        offset = PRINTQ_OFFSET;
+    else
+        return NULL;
+
+    DirEnt *ent = (DirEnt *)(drive_base + offset);
+    return ent;
+}
+
 // Convert Econet date/time format to unix seconds-since-1970 format.
 // Time part is optional - if tp NULL, zero assumed
 time_t

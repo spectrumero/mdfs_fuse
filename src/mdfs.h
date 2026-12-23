@@ -83,6 +83,7 @@ typedef struct
 bool            is_dir(const DirEnt *ent);
 const DirEnt *  mdfs_stat(const char *path);
 const DirEnt *  mdfs_readdir(const DirEnt *dir, unsigned ent_no);
+const DirEnt *  mdfs_get_special(const char *name);
 
 // Utility functions
 void            set_drive_base(const uint8_t *ptr);
