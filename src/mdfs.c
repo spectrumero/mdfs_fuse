@@ -239,7 +239,7 @@ mdfs_readdir(const DirEnt *dir, unsigned ent_no)
 unsigned
 mdfs_count_blocks(const DirEnt *ent)
 {
-    const unsigned total = get16(drive_base + 0x62); // blocks on this disc
+    unsigned       total = mdfs_filesystem_size();
     unsigned       count = 0;
 
     for (unsigned i = 0; i < 16; i++) {
@@ -257,6 +257,43 @@ mdfs_count_blocks(const DirEnt *ent)
         }
     }
     return count;
+}
+
+// note, level isn't really needed
+static unsigned
+mdfs_recursive_count_blocks_impl(const DirEnt *dir, int level)
+{
+    unsigned count = 0;
+
+    for(unsigned i = 0; i < 256; i++) {
+        const DirEnt *ent = mdfs_readdir(dir, i);
+        if(!ent) continue;
+
+        if(is_dir(ent)) count += mdfs_recursive_count_blocks_impl(ent, level + 1);
+        else            count += mdfs_count_blocks(ent);
+    }
+
+    return count;
+}
+
+// Number of blocks used by a directory tree
+unsigned
+mdfs_recursive_count_blocks(const DirEnt *ent)
+{
+    // if we're passed NULL, start from the root
+    if(ent == NULL) ent = (const DirEnt *)drive_base;
+
+    if(is_dir(ent)) return mdfs_recursive_count_blocks_impl(ent, 0);
+
+    // a file, so just count its blocks
+    return mdfs_count_blocks(ent);
+}
+
+// Size of the filesystem
+unsigned
+mdfs_filesystem_size(void)
+{
+    return get16(drive_base + 0x62); // blocks on this disc
 }
 
 // Get special files/directories %PASSWORDS and %PRINTQ.

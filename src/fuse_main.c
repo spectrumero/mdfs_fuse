@@ -53,6 +53,7 @@ static int fuse_readdir(const char *path, void *buf, fuse_fill_dir_t filler, off
 static int fuse_open(const char *path, struct fuse_file_info *fi);
 static int fuse_read(const char *path, char *buf, size_t size, off_t offset, struct fuse_file_info *fi);
 static int fuse_write(const char *path, const char *buf, size_t size, off_t offset, struct fuse_file_info *fi);
+static int fuse_statfs(const char *path, struct statvfs *stbuf);
 
 // Extended attributes
 static int fuse_listxattr(const char *path, char *list, size_t size);
@@ -75,6 +76,7 @@ static const struct fuse_operations fuse_ops = {.getattr   = fuse_getattr,
                                                 .open      = fuse_open,
                                                 .read      = fuse_read,
                                                 .write     = fuse_write,
+                                                .statfs    = fuse_statfs,
                                                 .listxattr = fuse_listxattr,
                                                 .getxattr  = fuse_getxattr};
 
@@ -341,4 +343,30 @@ static int
 fuse_write(const char *path, const char *buf, size_t size, off_t offset, struct fuse_file_info *fi)
 {
     return -EROFS;
+}
+
+/* Find the filesystem size */
+static int
+fuse_statfs(const char *path, struct statvfs *stbuf) 
+{
+    unsigned total = mdfs_filesystem_size();
+    unsigned used = mdfs_recursive_count_blocks(NULL);
+
+    const DirEnt *pwfile = mdfs_get_special("%passwords");
+    const DirEnt *printq = mdfs_get_special("%printq");
+
+    used += mdfs_count_blocks(pwfile);
+    used += mdfs_recursive_count_blocks(printq);
+
+    // account for block 0
+    used++;
+
+    stbuf->f_blocks = total;
+    stbuf->f_bfree = total - used;
+    stbuf->f_bavail = total - used;
+    stbuf->f_bsize = 1024;
+    stbuf->f_frsize = 1024;
+    stbuf->f_namemax = 11;
+
+    return 0;
 }
