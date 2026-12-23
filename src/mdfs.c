@@ -5,6 +5,11 @@
 // This file is derived from read_sjfs.c from github.com/arg08/read_sjfs
 // by Andrew Gordon.
 //
+// Copyright (c) 2026, Dylan Smith
+// Copyright (c) 2026, Andrew Gordon (portions derived from read_sjfs)
+// SPDX-License-Identifier: BSD-3-Clause
+// See the LICENSE file for the full licence text.
+//
 
 #include <errno.h>
 #include <fcntl.h>

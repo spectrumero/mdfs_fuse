@@ -48,6 +48,19 @@ you can `apt install build-essential`.
 Build with `cmake -B build` followed by `cmake --build build` (or go into the build
 directory and run make).
 
+### Building (and installing) a Debian package
+
+This is also done using `cmake`:
+
+```
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target package
+sudo apt install ./build/mdfs-fuse_1.0.0_amd64.deb
+```
+
+(Replace amd64 with your architecture, of course, for example if you did the build on
+a Raspberry Pi).
+
 ## Running
 
 Run `build/mdfs_fuse <image_file> <mount_point> <opts>`, for example:

@@ -28,3 +28,28 @@ add_executable(${PROJECT_NAME} ${SOURCE_FILES})
 target_link_libraries(${PROJECT_NAME} PRIVATE ${FUSE3_LIBRARIES})
 target_compile_options(${PROJECT_NAME} PRIVATE ${FUSE3_CFLAGS} -Wall -Wno-comment -Werror)
 
+
+# --- Installation ---
+include(GNUInstallDirs)
+install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+install(FILES README.md DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/mdfs-fuse)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/mdfs-fuse RENAME copyright)
+
+# --- Debian package (cpack) ---
+set(CPACK_GENERATOR "DEB")
+set(CPACK_PACKAGE_NAME "mdfs-fuse")             # no underscores allowed
+set(CPACK_PACKAGE_CONTACT "Dylan Smith <dyls@alioth.net>")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_STRIP_FILES ON)
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)         # name_version_arch.deb
+set(CPACK_DEBIAN_PACKAGE_SECTION "otherosfs")
+set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)          # work out library deps
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "fuse3")       # for fusermount3
+set(CPACK_DEBIAN_PACKAGE_HOMEPAGE "https://github.com/spectrumero/mdfs_fuse")
+set(CPACK_DEBIAN_PACKAGE_DESCRIPTION
+"Mounts disc images from SJ Research MDFS Econet fileservers as a
+read-only filesystem, with Acorn metadata as extended attributes.")
+set(CPACK_INSTALL_DEFAULT_DIRECTORY_PERMISSIONS
+    OWNER_READ OWNER_WRITE OWNER_EXECUTE
+    GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+include(CPack)                                  # must come last
