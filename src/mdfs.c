@@ -138,14 +138,40 @@ is_dir(const DirEnt *ent)
     return (ent->access & (ACCESS_DIR | ACCESS_PUB_R | ACCESS_PUB_W)) == ACCESS_DIR;
 }
 
+// Convert filenames between Unix and Acorn valid chars.
 void
 convert_acorn_filename(const uint8_t *acorn_name, char *buf)
 {
     // assumption: acorn_name always 11 bytes long
     for (int i = 0; i < 11; i++) {
-        if (acorn_name[i] > 31) buf[i] = acorn_name[i];
-        else
-            buf[i] = 0;
+        if (acorn_name[i] < 32) buf[i] = 0;
+        else {
+            switch(acorn_name[i]) {
+                case '/':
+                    buf[i] = '.';
+                    break;
+                default:
+                    buf[i] = acorn_name[i];
+            }
+        }
+    }
+}
+
+void
+convert_unix_filename(const char *unix_name, char *buf)
+{
+    // assumption: acorn_name always 11 bytes long
+    for (int i = 0; i < 11; i++) {
+        if (unix_name[i] < 32) buf[i] = 0;
+        else {
+            switch(unix_name[i]) {
+                case '.':
+                    buf[i] = '/';
+                    break;
+                default:
+                    buf[i] = unix_name[i];
+            }
+        }
     }
 }
 
@@ -156,6 +182,7 @@ const DirEnt *
 mdfs_stat(const char *path)
 {
     const DirEnt *ent = (const DirEnt *)drive_base; // '$'
+    char conv_name[11];
 
     // absolute paths only, Unix style
     if (!strcmp(path, "/")) {
@@ -175,7 +202,12 @@ mdfs_stat(const char *path)
 
         memcpy(name, path, len);
         name[len] = '\0';
-        if ((ent = dir_lookup(ent, name)) == NULL) return NULL;
+    
+        // at this point we have a Unix name (e.g. with . instead of / etc), convert
+        // it at this stage.
+        convert_unix_filename(name, conv_name);
+
+        if ((ent = dir_lookup(ent, conv_name)) == NULL) return NULL;
 
         path += len;
         if (*path == '/') path++;
