@@ -168,14 +168,13 @@ fuse_getattr(const char *path, struct stat *st, struct fuse_file_info *fi)
     if (ent) {
         if (is_dir(ent)) {
             st->st_mode = S_IFDIR | 0555;
-
-            // TODO: real count
-            st->st_nlink = 2;
+            st->st_nlink = 2 + ent->u.dir.noof_ents;
+            st->st_size = mdfs_count_blocks(ent) * 1024;
         } else {
             st->st_mode  = S_IFREG | 0444;
             st->st_nlink = 1;
+            st->st_size = get24(ent->len);
         }
-        st->st_size = get24(ent->len);
 
         // Set create/modify times
         // make last access and last modification the same (MDFS has only

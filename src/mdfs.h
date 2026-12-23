@@ -84,6 +84,7 @@ bool            is_dir(const DirEnt *ent);
 const DirEnt *  mdfs_stat(const char *path);
 const DirEnt *  mdfs_readdir(const DirEnt *dir, unsigned ent_no);
 const DirEnt *  mdfs_get_special(const char *name);
+unsigned        mdfs_count_blocks(const DirEnt *ent);
 
 // Utility functions
 void            set_drive_base(const uint8_t *ptr);

@@ -234,6 +234,31 @@ mdfs_readdir(const DirEnt *dir, unsigned ent_no)
     return obj;
 }
 
+// Number of 1K blocks allocated to an object, including indirect blocks.
+// For a directory this is the directory's own blocks, not its contents.
+unsigned
+mdfs_count_blocks(const DirEnt *ent)
+{
+    const unsigned total = get16(drive_base + 0x62); // blocks on this disc
+    unsigned       count = 0;
+
+    for (unsigned i = 0; i < 16; i++) {
+        unsigned blockno = get16(ent->blocks[i]);
+        if (blockno == 0 || blockno >= total) continue; // sparse, or corrupt
+
+        count++; // a data block, or the indirect block itself
+
+        if (ent->flags & 1) {
+            const uint8_t *ptr = drive_base + blockno * 1024;
+            for (unsigned j = 0; j < 512; j++) {
+                unsigned data_blk = get16(ptr + j * 2);
+                if (data_blk != 0 && data_blk < total) count++;
+            }
+        }
+    }
+    return count;
+}
+
 // Get special files/directories %PASSWORDS and %PRINTQ.
 #define PASSWD_OFFSET   0x80
 #define PRINTQ_OFFSET   0x1C0
