@@ -28,8 +28,6 @@ mount an MDFS image, then serve it on your econet network with the RPi)
 * Currently, read-only.
 * I don't have any hard disc images, so at the moment there's no partition support.
 The image must be the bare filesystem (floppy images work out the box).
-* There's some bits missing (e.g. counting hard links inside a directory) that might
-fox some command line tools like `find`.
 * There's probably some bugs I've not found. (Note none should damage a filesystem
 image as they are opened read-only and mmap'd).
 * Probably won't work on operating systems that don't support extended attributes
@@ -37,6 +35,9 @@ or an mmap that works like the one on Linux.
 * Will need better command line options once more features get added.
 * Case sensitive. (Acorn systems preserve case but aren't case sensitive).
 * Doesn't yet map MDFS account numbers to Raspberry PiBridge user ids.
+* statfs should probably cache the results rather than doing a recursive block count
+every time it gets called (e.g. by `df`, which might make it a bit slow with a real
+SCSI disc from back in the day).
 
 ## Building
 
